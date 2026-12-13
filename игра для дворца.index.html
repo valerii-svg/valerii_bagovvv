@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>НейроСчёт — Тренажёр мозга, математики и моторики</title>
+<style>
+  * { box-sizing: border-box; user-select: none; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: #0f172a;
+    color: #f8fafc;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    overflow: hidden;
+  }
+  #hud {
+    width: 100%;
+    max-width: 800px;
+    display: flex;
+    justify-content: space-between;
+    padding: 15px 25px;
+    font-size: 20px;
+    font-weight: bold;
+    background: #1e293b;
+    border-radius: 16px 16px 0 0;
+    border-bottom: 2px solid #334155;
+  }
+  .stat span { color: #38bdf8; }
+  #task-box {
+    width: 100%;
+    max-width: 800px;
+    text-align: center;
+    padding: 20px;
+    background: #1e293b;
+    transition: background 0.3s, border-color 0.3s;
+    border-bottom: 4px solid #3b82f6;
+  }
+  #task-box.reverse {
+    background: #431407;
+    border-bottom-color: #f97316;
+  }
+  #rule-text {
+    font-size: 16px;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    margin-bottom: 8px;
+    font-weight: bold;
+    color: #60a5fa;
+  }
+  #task-box.reverse #rule-text { color: #fb923c; }
+  #equation {
+    font-size: 42px;
+    font-weight: 800;
+    letter-spacing: 2px;
+  }
+  #arena {
+    position: relative;
+    width: 100%;
+    max-width: 800px;
+    height: 450px;
+    background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+    border-radius: 0 0 16px 16px;
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+  }
+  .bubble {
+    position: absolute;
+    width: 74px;
+    height: 74px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+    color: white;
+    font-size: 24px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 8px 20px rgba(37, 99, 235, 0.4);
+    border: 3px solid #93c5fd;
+    transition: transform 0.1s;
+  }
+  .bubble:active { transform: scale(0.9); }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.92);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 30px;
+    z-index: 10;
+  }
+  #overlay h1 { font-size: 36px; margin-bottom: 15px; color: #38bdf8; }
+  #overlay p { font-size: 18px; max-width: 500px; line-height: 1.5; margin-bottom: 25px; color: #cbd5e1; }
+  button {
+    padding: 15px 40px;
+    font-size: 20px;
+    font-weight: bold;
+    border: none;
+    border-radius: 12px;
+    background: #22c55e;
+    color: #052e16;
+    cursor: pointer;
+    transition: transform 0.15s, background 0.2s;
+  }
+  button:hover { background: #4ade80; transform: scale(1.05); }
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <div class="stat">Очки: <span id="score">0</span></div>
+  <div class="stat">Серия: <span id="streak">0</span></div>
+  <div class="stat">Время: <span id="timer">60</span>с</div>
+</div>
+
+<div id="task-box">
+  <div id="rule-text">НАЖМИ НА ПРАВИЛЬНЫЙ ОТВЕТ</div>
+  <div id="equation">12 + 7 = ?</div>
+</div>
+
+<div id="arena">
+  <div id="overlay">
+    <h1>НейроСчёт</h1>
+    <p>
+      Лови летающие шары с числами!<br><br>
+      🔵 <b>Синий экран:</b> жми на <b>ВЕРНЫЙ</b> ответ.<br>
+      🟠 <b>Оранжевый экран:</b> жми на <b>НЕВЕРНЫЙ</b> ответ.<br><br>
+      Чем выше серия, тем быстрее двигаются шары и сложнее примеры!
+    </p>
+    <button onclick="startGame()">Начать тренировку</button>
+  </div>
+</div>
+
+<script>
+  const arena = document.getElementById('arena');
+  const scoreEl = document.getElementById('score');
+  const streakEl = document.getElementById('streak');
+  const timerEl = document.getElementById('timer');
+  const eqEl = document.getElementById('equation');
+  const ruleEl = document.getElementById('rule-text');
+  const taskBox = document.getElementById('task-box');
+  const overlay = document.getElementById('overlay');
+
+  let score = 0, streak = 0, timeLeft = 60;
+  let correctAnswer = 0, isReverse = false;
+  let bubbles = [], animId, timerId;
+
+  function rand(min, max) {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+  }
+
+  function generateRound() {
+    clearBubbles();
+    const level = Math.floor(streak / 3) + 1;
+    isReverse = Math.random() < 0.35 && streak >= 2;
+
+    if (isReverse) {
+      taskBox.classList.add('reverse');
+      ruleEl.textContent = 'ЛОВУШКА! ВЫБЕРИ НЕВЕРНЫЙ ОТВЕТ';
+    } else {
+      taskBox.classList.remove('reverse');
+      ruleEl.textContent = 'НАЖМИ НА ПРАВИЛЬНЫЙ ОТВЕТ';
+    }
+
+    let a, b, op;
+    const ops = level === 1 ? ['+', '-'] : ['+', '-', '×'];
+    op = ops[rand(0, ops.length - 1)];
+
+    if (op === '+') {
+      a = rand(5, 15 + level * 8);
+      b = rand(3, 15 + level * 8);
+      correctAnswer = a + b;
+    } else if (op === '-') {
+      a = rand(12, 25 + level * 10);
+      b = rand(3, a - 1);
+      correctAnswer = a - b;
+    } else {
+      a = rand(3, 7 + Math.min(level, 6));
+      b = rand(3, 9);
+      correctAnswer = a * b;
+    }
+
+    eqEl.textContent = `${a} ${op} ${b} = ?`;
+
+    const answers = new Set([correctAnswer]);
+    while (answers.size < 4) {
+      const offset = rand(-7, 7);
+      if (offset !== 0 && correctAnswer + offset > 0) {
+        answers.add(correctAnswer + offset);
+      }
+    }
+
+    const speed = Math.min(1.2 + streak * 0.18, 4.5);
+    const size = Math.max(74 - streak * 1.2, 52);
+
+    Array.from(answers).forEach(val => {
+      const el = document.createElement('div');
+      el.className = 'bubble';
+      el.textContent = val;
+      el.style.width = size + 'px';
+      el.style.height = size + 'px';
+
+      const bObj = {
+        el,
+        val,
+        size,
+        x: rand(20, arena.clientWidth - size - 20),
+        y: rand(20, arena.clientHeight - size - 20),
+        vx: (Math.random() < 0.5 ? -1 : 1) * speed * (0.7 + Math.random() * 0.6),
+        vy: (Math.random() < 0.5 ? -1 : 1) * speed * (0.7 + Math.random() * 0.6)
+      };
+
+      el.onmousedown = el.ontouchstart = (e) => {
+        e.preventDefault();
+        handleChoice(val);
+      };
+
+      arena.appendChild(el);
+      bubbles.push(bObj);
+    });
+  }
+
+  function handleChoice(val) {
+    const isRight = isReverse ? (val !== correctAnswer) : (val === correctAnswer);
+    if (isRight) {
+      streak++;
+      score += 10 + streak * 2;
+    } else {
+      streak = 0;
+      score = Math.max(0, score - 5);
+    }
+    scoreEl.textContent = score;
+    streakEl.textContent = streak;
+    generateRound();
+  }
+
+  function clearBubbles() {
+    bubbles.forEach(b => b.el.remove());
+    bubbles = [];
+  }
+
+  function updatePhysics() {
+    const w = arena.clientWidth;
+    const h = arena.clientHeight;
+    bubbles.forEach(b => {
+      b.x += b.vx;
+      b.y += b.vy;
+      if (b.x <= 0 || b.x + b.size >= w) b.vx *= -1;
+      if (b.y <= 0 || b.y + b.size >= h) b.vy *= -1;
+      b.el.style.transform = `translate(${b.x}px, ${b.y}px)`;
+    });
+    animId = requestAnimationFrame(updatePhysics);
+  }
+
+  function startGame() {
+    score = 0; streak = 0; timeLeft = 60;
+    scoreEl.textContent = 0;
+    streakEl.textContent = 0;
+    timerEl.textContent = 60;
+    overlay.style.display = 'none';
+
+    generateRound();
+    cancelAnimationFrame(animId);
+    updatePhysics();
+
+    clearInterval(timerId);
+    timerId = setInterval(() => {
+      timeLeft--;
+      timerEl.textContent = timeLeft;
+      if (timeLeft <= 0) endGame();
+    }, 1000);
+  }
+
+  function endGame() {
+    clearInterval(timerId);
+    cancelAnimationFrame(animId);
+    clearBubbles();
+    overlay.innerHTML = `
+      <h1>Тренировка завершена!</h1>
+      <p>Твой результат: <b>${score} очков</b>.<br>Отличная разминка для нейронных связей и реакции!</p>
+      <button onclick="startGame()">Сыграть ещё раз</button>
+    `;
+    overlay.style.display = 'flex';
+  }
+</script>
+</body>
+</html>
+
+
